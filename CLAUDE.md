@@ -24,16 +24,16 @@ Saved by `functions/psf-meta-box-repeater.php` via `save_post` (pages) and `edit
 
 ## Render paths (there are several — know which one fires)
 
-All paths funnel into `psf_generate_faq_markup($faqs, $heading)` in `functions/psf-frontend-markup.php` (single source of truth for HTML). Multiple entry points exist because different themes expose different hooks:
+All paths funnel into `psf_generate_faq_markup($faqs, $heading)` in `functions/psf-frontend-markup.php` (single source of truth for HTML). Entry points, registered in `functions/psf-display.php` unless noted:
 
-1. **Pages**: `psf_page_faq_add_markup` on configurable `page_visual_hook` option (default `the_content`).
-2. **Product categories, traditional themes**: `psf_faq_add_product_category_markup` registered on multiple WooCommerce hooks (`woocommerce_after_shop_loop`, `woocommerce_after_main_content`, `woocommerce_archive_description`, plus user-chosen `woo_visual_hook`).
-3. **Product categories, Hello Elementor theme**: `psf_faq_add_hello_elementor_markup` registered on `loop_end` / `get_footer` / `wp_footer` as backups (Hello Elementor's templating bypasses normal Woo hooks).
-4. **Shop page**: `psf_faq_add_shop_page_markup` on `woocommerce_after_shop_loop`, reads FAQs from the shop page's post meta via `wc_get_page_id('shop')`.
+1. **Pages**: `psf_render_page_faq` on the configurable `page_visual_hook` option (default `the_content`; content filters get `psf_append_page_faq_to_content`, which returns the content).
+2. **Product categories**: `psf_render_category_faq` on the one hook in `woo_visual_hook` (content filters get `psf_append_category_faq_to_content`).
+3. **Shop page**: `psf_render_shop_faq` on `woocommerce_after_shop_loop`, reads FAQs from the shop page's post meta via `wc_get_page_id('shop')`.
+4. **Footer fallback**: the three render functions also run on `wp_footer` (priority 9998) for themes whose templating never fires the chosen hook.
 5. **Shortcode**: `[psf_faq]` / `[psf_faq category_id="N"]` / `[psf_faq category_slug="x"]` / `[psf_faq no_heading="true"]` in `psf-shortcode.php`.
-6. **JSON-LD**: `psf_add_structured_data` on `wp_head` emits `<script type="application/ld+json">` for any singular post/page with `psf_faqs`.
+6. **JSON-LD**: `psf-schema.php` collects the items that were actually rendered and emits one `FAQPage` script on `wp_footer` (priority 9999).
 
-Each render fn uses a `static $rendered` guard to avoid double-render when multiple registered hooks fire. If you add a new render path, follow that pattern or you'll get duplicates on themes that fire several Woo hooks.
+Each render path has a static guard against double-render, because the configured hook and the footer fallback both call it. Follow that pattern in a new path.
 
 ## Settings (wp_options)
 
@@ -45,13 +45,14 @@ Registered in `functions/psf-settings.php` under group `PSF_SETTINGS_GROUP`:
 - `debug_mode` (`'0'`/`'1'`) — gates the `[PSF DEBUG]` `error_log` calls scattered across the codebase
 - `hook_detection_enabled` — emits a footer `<script>` storing detected hooks in `localStorage` under key `psf_detected_hooks` for the admin UI to read
 - `hook_rendering_enabled` (`yes`/`no`) — kill switch; `no` skips all hook registration
+- `faqpage_schema_enabled` (`yes`/`no`, default `yes`) — turns the `FAQPage` JSON-LD on or off
 
 Settings page slug: `psf-settings` (top-level admin menu, position 3, SVG icon base64-embedded from `assets/images/faqs.svg`).
 
 ## File layout
 
 - `register-psf.php` — entry, constants, asset enqueue, admin menu
-- `functions/helpers.php` — safe meta wrappers, Rank Math `rank_math/frontend/description` filter, `wp_head` JSON-LD, deprecated-warning logger, debug dumper
+- `functions/helpers.php` — safe meta wrappers, Rank Math `rank_math/frontend/description` filter, deprecated-warning logger, debug dumper
 - `functions/psf-display.php` — frontend hook registration + render entry points (the file with the most theme-specific logic)
 - `functions/psf-frontend-markup.php` — `psf_generate_faq_markup` (only HTML emitter for FAQ block)
 - `functions/psf-meta-box-repeater.php` — registers metaboxes, handles saves
@@ -59,6 +60,7 @@ Settings page slug: `psf-settings` (top-level admin menu, position 3, SVG icon b
 - `functions/psf-settings.php` — `register_setting` calls + settings page callback
 - `functions/psf-settings-markup.php` — settings page HTML
 - `functions/psf-shortcode.php` — `[psf_faq]` shortcode
+- `functions/psf-schema.php` — `FAQPage` JSON-LD from the rendered items
 - `assets/{css,js,images}/` — `admin-styles.css` + `admin-psf-scripts.js` enqueued only on `product_cat` / `page` / settings screens; `styles.css` + `scripts.js` always enqueued frontend
 
 Asset versioning uses `psf_get_plugin_version()` which reads the plugin header — bump `Version:` in `register-psf.php` to bust caches.
